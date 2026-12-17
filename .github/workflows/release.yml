@@ -38,7 +38,8 @@ jobs:
         run: npm install -g npm@latest
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        # repeating the flag is how pnpm parses array-valued config
+        run: pnpm install --frozen-lockfile --config.only-built-dependencies=esbuild --config.only-built-dependencies=esbuild
 
       - name: Build
         run: pnpm run build
