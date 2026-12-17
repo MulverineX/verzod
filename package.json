@@ -1,5 +1,5 @@
 {
-  "name": "verzod",
+  "name": "@mulverinex/verzod",
   "version": "0.5.2-beta.0",
   "license": "MIT",
   "description": "A simple versioning and migration library based on Zod schemas",
