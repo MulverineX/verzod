@@ -12,7 +12,7 @@ A simple versioning and migration library based on Zod schemas.
 ## Installation
 - Install the NPM package
   ```bash
-  $ npm install verzod
+  $ npm install @mulverinex/verzod
   ```
 
 ### Zod v3 and Zod v4 support
