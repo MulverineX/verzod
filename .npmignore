@@ -1,0 +1,10 @@
+src
+.github
+node_modules
+.envrc
+flake.nix
+flake.lock
+tsconfig.json
+tsdown.config.ts
+vitest.config.ts
+pnpm-lock.yaml
