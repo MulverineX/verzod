@@ -1,0 +1,139 @@
+name: Publish to npm
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: write
+
+jobs:
+  publish:
+    environment: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+
+      # Because GitHub & NPM can't figure out their shit
+      - name: Update NPM
+        run: npm install -g npm@latest
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm run build
+
+      - name: Read package version
+        id: package
+        run: |
+          VERSION=$(jq -r .version package.json)
+          if [[ "$VERSION" == *-* ]]; then
+            NPM_TAG="${VERSION#*-}"
+            NPM_TAG="${NPM_TAG%%.*}"
+            echo "npm_tag=${NPM_TAG}" >> $GITHUB_OUTPUT
+            echo "prerelease=true" >> $GITHUB_OUTPUT
+          else
+            echo "prerelease=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Publish to npm
+        env:
+          NPM_TAG: ${{ steps.package.outputs.npm_tag }}
+        run: |
+          if [[ -n "$NPM_TAG" ]]; then
+            npm publish --provenance --tag "$NPM_TAG"
+          else
+            npm publish --provenance
+          fi
+
+      - name: Prepare release metadata
+        id: release
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          PREV_TAG=$(git tag --sort=-v:refname | grep -v "^${TAG}$" | head -n1)
+          echo "prev_tag=${PREV_TAG}" >> $GITHUB_OUTPUT
+
+          # Get commit message
+          COMMIT_MSG=$(git log -1 --format=%B)
+          COMMIT_TITLE=$(echo "$COMMIT_MSG" | head -n1)
+          COMMIT_BODY=$(echo "$COMMIT_MSG" | tail -n +3)
+
+          # Strip release commit prefix from title
+          RELEASE_TITLE="${COMMIT_TITLE#release: }"
+
+          # Release title
+          # Written to a file (not $GITHUB_OUTPUT) so backticks in the user's
+          # title aren't lost when the title round-trips through GitHub
+          # Actions' output interpolation into the next step's `--title`.
+          echo "${TAG} - ${RELEASE_TITLE}" > release_title.txt
+
+          # Build release body
+          {
+            if [[ -n "$COMMIT_BODY" ]]; then
+              echo "$COMMIT_BODY"
+              echo ""
+            fi
+
+            if [[ -n "$PREV_TAG" ]]; then
+              echo "<details>"
+              echo "<summary>Commits since ${PREV_TAG}</summary>"
+              echo ""
+              for COMMIT in $(git log --format="%H" "${PREV_TAG}..${TAG}"); do
+                SUBJECT=$(git log -1 --format="%s" "$COMMIT")
+                # Resolve GitHub login via API so @mention links correctly
+                # even when the commit's author name differs from the login
+                # (e.g. commits made via the github.com web editor use the
+                # user's display name, not their handle).
+                LOGIN=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${COMMIT}" --jq '.author.login // empty')
+                if [[ -z "$LOGIN" ]]; then
+                  EMAIL=$(git log -1 --format="%ae" "$COMMIT")
+                  LOGIN=$(gh api "search/users?q=${EMAIL}+in:email" --jq '.items[0].login // empty' 2>/dev/null || true)
+                fi
+                if [[ -n "$LOGIN" ]]; then
+                  AUTHOR="@${LOGIN}"
+                else
+                  AUTHOR="@$(git log -1 --format="%an" "$COMMIT")"
+                fi
+                COAUTHORS=$(git log -1 --format="%(trailers:key=Co-authored-by,valueonly)" "$COMMIT" | sed -n 's/\(.*\) <.*/\1/p' | sed 's/^/, @/')
+                echo "- $COMMIT $SUBJECT (${AUTHOR}${COAUTHORS})"
+              done
+              echo ""
+              echo "</details>"
+              echo ""
+              echo "**Full Changelog**: [${PREV_TAG}...${TAG}](https://github.com/${GITHUB_REPOSITORY}/compare/${PREV_TAG}...${TAG})"
+            fi
+          } > release_body.md
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ steps.package.outputs.prerelease }}
+        run: |
+          ARGS=()
+          if [[ "$PRERELEASE" == "true" ]]; then
+            ARGS+=(--prerelease)
+          fi
+          gh release create "${{ github.ref_name }}" \
+            --title "$(cat release_title.txt)" \
+            --notes-file release_body.md \
+            "${ARGS[@]}"
