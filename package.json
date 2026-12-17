@@ -1,9 +1,22 @@
 {
   "name": "@mulverinex/verzod",
   "version": "0.5.2-beta.1",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MulverineX/verzod.git"
+  },
   "license": "MIT",
   "description": "A simple versioning and migration library based on Zod schemas",
-  "author": "Andrew Bastin (andrewbastin.k@gmail.com)",
+  "contributors": [
+    {
+      "name": "Andrew Bastin",
+      "email": "andrewbastin.k@gmail.com"
+    },
+    {
+      "name": "MulverineX",
+      "email": "mulverin3@gmail.com"
+    }
+  ],
   "homepage": "https://github.com/AndrewBastin/verzod",
   "bugs": {
     "url": "https://github.com/AndrewBastin/verzod/issues"
